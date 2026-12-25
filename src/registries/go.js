@@ -101,6 +101,6 @@ async function firstVersionTime(base, enc, opts) {
 async function deprecation(base, enc, version, opts) {
   const res = await request(`${base}/${enc}/@v/${version}.mod`, opts);
   if (!res.ok) return null;
-  const m = /^\s*\/\/\s*Deprecated:\s*(.*)$/m.exec(res.body);
+  const m = /^[^\S\r\n]*\/\/\s*Deprecated:\s*(.*)$/m.exec(res.body);
   return m ? m[1].trim() || 'module is marked deprecated' : null;
 }

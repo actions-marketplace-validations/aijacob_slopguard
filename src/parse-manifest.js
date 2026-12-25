@@ -179,7 +179,7 @@ export function parseGoMod(text) {
   const out = empty();
   const src = String(text).replace(/\r\n?/g, '\n');
   const replacedLocal = new Set();
-  for (const m of src.matchAll(/^\s*replace\s+(?:\(\s*\n([\s\S]*?)\n\s*\)|(.+))$/gm)) {
+  for (const m of src.matchAll(/^[^\S\r\n]*replace\s+(?:\(\s*\n([\s\S]*?)\n\s*\)|(.+))$/gm)) {
     const block = m[1] || m[2] || '';
     for (const line of block.split('\n')) {
       const r = /^\s*(\S+)(?:\s+\S+)?\s*=>\s*(\S+)/.exec(line);
