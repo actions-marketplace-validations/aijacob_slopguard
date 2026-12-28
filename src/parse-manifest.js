@@ -255,15 +255,22 @@ export function parsePackageLock(text) {
     out.error = 'invalid JSON';
     return out;
   }
-  const seen = new Set();
+  const seen = new Map();
   const add = (name, entry) => {
-    if (!name || seen.has(name)) return;
+    if (!name) return;
+    if (seen.has(name)) {
+      // The same package at a second version: one entry, every version kept.
+      const dep = seen.get(name);
+      if (dep && entry && entry.version && !dep.versions.includes(entry.version)) dep.versions.push(entry.version);
+      return;
+    }
     if (entry && (entry.link || (entry.resolved && !/registry\.npmjs\.org/.test(entry.resolved)))) {
       out.skipped.push({ raw: name, reason: 'non-registry source' });
       return;
     }
-    seen.add(name);
-    out.deps.push({ ecosystem: 'npm', name: entry && entry.name && entry.name !== name ? entry.name : name, spec: name });
+    const dep = { ecosystem: 'npm', name: entry && entry.name && entry.name !== name ? entry.name : name, spec: name, versions: entry && entry.version ? [entry.version] : [] };
+    seen.set(name, dep);
+    out.deps.push(dep);
   };
   if (lock.packages && typeof lock.packages === 'object') {
     for (const [key, entry] of Object.entries(lock.packages)) {
@@ -313,8 +320,8 @@ export function parseGemfileLock(text) {
     if (section !== 'GEM') continue;
     const remote = /^\s{2}remote:\s*(\S+)/.exec(line);
     if (remote) remoteOk = /rubygems\.org/.test(remote[1]);
-    const spec = /^ {4}([A-Za-z0-9._-]+) \(/.exec(line);
-    if (spec && remoteOk) out.deps.push({ ecosystem: 'rubygems', name: spec[1], spec: spec[1] });
+    const spec = /^ {4}([A-Za-z0-9._-]+) \(([^)\s]*)/.exec(line);
+    if (spec && remoteOk) out.deps.push({ ecosystem: 'rubygems', name: spec[1], spec: spec[1], versions: spec[2] ? [spec[2]] : [] });
   }
   return out;
 }

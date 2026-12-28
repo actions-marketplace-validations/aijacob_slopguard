@@ -19,6 +19,8 @@ const FOUND = [
   ['rubygems', 'rails'],
   ['go', 'github.com/BurntSushi/toml'],
   ['go', 'golang.org/x/tools/gopls'],
+  ['go', 'go.opencensus.io'],
+  ['go', 'go4.org'],
 ];
 
 for (const [eco, name] of FOUND) {
@@ -57,4 +59,10 @@ test('live: full check end to end', opts, async () => {
   );
   assert.equal(out.decision, 'deny');
   assert.equal(out.warnings.length, 0);
+});
+
+test('live: a hijacked release is denied by version, the clean one is not', opts, async () => {
+  const run = (spec) => checkTargets([{ ecosystem: 'npm', name: 'chalk', spec }], { config: { ...DEFAULTS, minReleaseAgeDays: 0 }, cache: createCache({ disabled: true }) });
+  assert.equal((await run('chalk@5.6.1')).results[0].reasons[0].code, 'known-malware');
+  assert.equal((await run('chalk@5.6.2')).decision, 'allow');
 });

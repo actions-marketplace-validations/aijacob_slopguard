@@ -3,6 +3,7 @@ import { listMatches } from './config.js';
 import { NetworkError } from './http.js';
 import { compareKey, isGoExempt, normalize } from './names.js';
 import { lookup as registryLookup } from './registries/index.js';
+import { exactVersions, knownMalware } from './malware.js';
 import { isPrivate } from './registries/go.js';
 import { findTyposquat } from './typosquat.js';
 
@@ -23,6 +24,20 @@ export function combine(decisions) {
 
 export function denyMessage(name, ecosystem) {
   return `slopguard: ${name} does not exist on ${REGISTRY_LABEL[ecosystem]}. It is likely hallucinated. Do not create it or substitute a similar name; ask the user.`;
+}
+
+// Files the Shai-Hulud family of npm worms adds to packages it takes over.
+const WORM_SCRIPT = /\b(?:setup_bun|bun_environment)\.js\b/;
+// An install script that fetches, decodes or evaluates what it runs.
+const SNEAKY_SCRIPT = /\b(?:curl|wget|iwr|irm|Invoke-WebRequest)\b|https?:\/\/|\bbase64\b|\batob\(|\bfetch\(|\bchild_process\b|\beval\b|\bpowershell\b/i;
+
+const span = (ms) => {
+  const hours = Math.max(0, Math.floor(ms / 3600000));
+  return hours < 48 ? `${hours} hour${hours === 1 ? '' : 's'}` : `${Math.floor(hours / 24)} days`;
+};
+
+export function malwareMessage(name, version, id, ecosystem) {
+  return `slopguard: ${name}@${version} on ${REGISTRY_LABEL[ecosystem]} is known malware (${id}). Do not install it. If it is already installed, treat this machine's keys and tokens as stolen; tell the user.`;
 }
 
 function truncate(s, n = SCRIPT_PREVIEW) {
@@ -66,13 +81,30 @@ export function evaluate(target, info, config, { now = Date.now(), typosquat = f
       message: `${name} has about ${info.weeklyDownloads} weekly downloads (under ${config.minWeeklyDownloads}).`,
     });
   }
+  const pinned = exactVersions(target);
+  if (info.latestPublished && config.minReleaseAgeDays > 0 && (!pinned.length || pinned.includes(info.latestVersion))) {
+    const age = now - Date.parse(info.latestPublished);
+    if (Number.isFinite(age) && age < config.minReleaseAgeDays * DAY) {
+      reasons.push({
+        level: 'ask',
+        code: 'fresh-release',
+        message: `${name}@${info.latestVersion} was published ${span(age)} ago. Hijacked releases are usually caught within a day; wait, or pin the version before it.`,
+      });
+    }
+  }
   if (info.installScripts) {
-    const parts = Object.entries(info.installScripts).map(([k, v]) => `${k}: ${v}`);
-    reasons.push({
-      level: 'ask',
-      code: 'install-script',
-      message: `${name}@${info.latestVersion || 'latest'} runs code at install time (${truncate(parts.join('; '))}).`,
-    });
+    const text = Object.entries(info.installScripts).map(([k, v]) => `${k}: ${v}`).join('; ');
+    const what = `${name}@${info.latestVersion || 'latest'}`;
+    if (WORM_SCRIPT.test(text)) {
+      reasons.push({ level: 'deny', code: 'worm-script', message: `slopguard: ${what} starts a file used by the Shai-Hulud npm worm when it is installed (${truncate(text)}). Do not install it; tell the user.` });
+    } else {
+      const sneaky = SNEAKY_SCRIPT.test(text);
+      reasons.push({
+        level: 'ask',
+        code: 'install-script',
+        message: `${what} ${sneaky ? 'downloads, decodes or evaluates code' : 'runs code'} at install time (${truncate(text)}).${sneaky ? ' That is how package worms start. Read it first, or install with --ignore-scripts.' : ''}`,
+      });
+    }
   }
   if (info.securityHolding) {
     reasons.push({
@@ -167,10 +199,44 @@ export async function checkTargets(targets, ctx) {
       }
     }
     result.info = info;
-    result.reasons = evaluate(target, info, config, { now });
+    result.reasons = evaluate({ ...target, versions: target.occurrences.flatMap(exactVersions) }, info, config, { now });
     result.decision = combine(result.reasons.map((r) => r.level));
     return result;
   });
+
+  if (config.malwareCheck !== false) {
+    // One request for all of them. Only packages that exist are asked about:
+    // by the versions named, or by the newest when none is.
+    const asked = [];
+    for (const result of results) {
+      if (!result.info || !result.info.exists) continue;
+      const { ecosystem, name } = result.target;
+      const named = [...new Set(result.target.occurrences.flatMap(exactVersions))];
+      const versions = named.length ? named : [result.info.latestVersion].filter(Boolean);
+      for (const version of versions) asked.push({ result, ecosystem, name: (ecosystem === 'go' && result.info.module) || name, version: ecosystem === 'go' ? version.replace(/^v/, '') : version });
+    }
+    if (asked.length) {
+      try {
+        const bad = await knownMalware(asked.map(({ ecosystem, name, version }) => ({ ecosystem, name, version })), { cache, fetchImpl, timeoutMs });
+        for (const { result, ecosystem, name, version } of asked) {
+          const id = bad.get(`${ecosystem}:${name}@${version}`);
+          if (!id) continue;
+          result.reasons.unshift({ level: 'deny', code: 'known-malware', message: malwareMessage(name, version, id, ecosystem) });
+          result.decision = 'deny';
+        }
+      } catch (err) {
+        const why = err instanceof NetworkError ? err.message : `internal error: ${err && err.message}`;
+        warnings.push(`slopguard: could not check for known malware (${why})`);
+        if (config.failClosed) {
+          for (const { result } of asked) {
+            if (result.reasons.some((r) => r.code === 'unverified')) continue;
+            result.reasons.push({ level: 'ask', code: 'unverified', message: `${result.target.name} could not be checked against the known malware list (${why}); failClosed is on.` });
+            result.decision = combine([result.decision, 'ask']);
+          }
+        }
+      }
+    }
+  }
 
   return { decision: combine(results.map((r) => r.decision)), results, warnings };
 }

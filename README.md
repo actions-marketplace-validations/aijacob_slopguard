@@ -134,15 +134,21 @@ It skips local paths, git and tarball URLs, `workspace:` and `file:` specs, and 
 | --- | --- | --- |
 | Package does not exist on its registry | **deny** | all |
 | On your `blocklist` | **deny** | all |
+| Known malware: this exact version is on the OpenSSF malicious packages list | **deny** | all |
+| Install script starts a file used by the Shai-Hulud npm worm | **deny** | npm |
 | Likely typosquat of a popular package: Damerau-Levenshtein distance up to 2 (names of 5+ characters), `-` `_` `.` swaps, added prefixes or suffixes such as `py-`, `python-`, `-js`, `-dev`, `-node`, and reordered words | ask, naming the likely intended package | npm, PyPI, crates.io, RubyGems |
 | First published less than 30 days ago | ask | all |
+| Newest version published less than a day ago, unless you pin an older one | ask | all |
 | Fewer than 100 weekly downloads | ask | npm, crates.io |
-| Latest npm version has a `preinstall`, `install` or `postinstall` script (text shown, up to 200 characters) | ask | npm |
+| Latest npm version has a `preinstall`, `install` or `postinstall` script (text shown, up to 200 characters), with a louder message when it downloads, decodes or evaluates code | ask | npm |
 | npm security placeholder (package removed by npm) | ask | npm |
 | Deprecated or yanked | ask | npm, PyPI, crates.io, RubyGems, Go (`// Deprecated:`) |
 
 Notes and limits:
 
+- **Known malware** comes from the [OpenSSF malicious packages](https://github.com/ossf/malicious-packages) list through [OSV](https://osv.dev). slopguard asks about the version you name (`chalk@5.6.1`, `requests==2.31.0`, every version in a lockfile), or the newest when you name none. One request covers all packages, and answers are kept for an hour. A list only knows what someone has reported.
+- **Fresh releases:** most hijacked releases of 2025 and 2026 were pulled within hours, so a one-day wait avoids them. For npm packages with many downloads the date comes from the newest tarball.
+- **Workspaces:** `scan` and `diff` skip packages that live in the same npm, yarn or pnpm workspace.
 - **Download counts** come only from free, reliable APIs: npm (`api.npmjs.org`, weekly) and crates.io (`recent_downloads`, last 90 days, scaled to a week). PyPI, RubyGems and the Go proxy have no comparable per-package figure, so that check is skipped there.
 - **Typosquat lists** hold the top 5,000 packages for npm, PyPI and crates.io and the top 100 for RubyGems; sources are in [data/SOURCES.md](data/SOURCES.md). Go has no reliable top-module list, so **typosquat detection is skipped for Go**. A package on the list is never flagged, and npm or crates.io packages with 10,000+ weekly downloads are exempt.
 - Go standard library imports and relative modules are exempt. Modules matching `GOPRIVATE` or `GONOPROXY` (or `goPrivate` in the config) are skipped, and a custom `GOPROXY` is used when set.
@@ -183,6 +189,8 @@ Optional `.slopguard.json` in your project (found by walking up from the working
   "blocklist": ["pypi:requestes"],
   "minAgeDays": 30,
   "minWeeklyDownloads": 100,
+  "minReleaseAgeDays": 1,
+  "malwareCheck": true,
   "failClosed": false,
   "disabledEcosystems": ["go"],
   "goPrivate": ["git.acme.com/*"]
@@ -195,6 +203,8 @@ Optional `.slopguard.json` in your project (found by walking up from the working
 | `blocklist` | `[]` | Always deny. |
 | `minAgeDays` | `30` | Ask when a package is younger than this. |
 | `minWeeklyDownloads` | `100` | Ask when weekly downloads are below this (npm, crates.io). |
+| `minReleaseAgeDays` | `1` | Ask when the newest version is younger than this. `0` turns it off. |
+| `malwareCheck` | `true` | Ask OSV whether a version is known malware. |
 | `failClosed` | `false` | When a registry cannot be reached: `false` lets the call through with a warning, `true` asks. |
 | `disabledEcosystems` | `[]` | Any of `npm`, `pypi`, `crates`, `rubygems`, `go`. |
 | `goPrivate` | `[]` | Extra Go module globs to treat as private. |
@@ -205,7 +215,7 @@ Lookups are cached in the OS cache folder (`%LOCALAPPDATA%\slopguard` on Windows
 
 ## Privacy
 
-slopguard sends **only package names**, and **only to the official registries**: `registry.npmjs.org`, `api.npmjs.org`, `pypi.org`, `crates.io`, `rubygems.org` and `proxy.golang.org` (or your `GOPROXY`). No code, file contents, prompts, paths or telemetry leave your machine. The GitHub Action also talks to the GitHub API to post its comment.
+slopguard sends **only package names and versions**. Names go to the official registries: `registry.npmjs.org`, `api.npmjs.org`, `pypi.org`, `crates.io`, `rubygems.org` and `proxy.golang.org` (or your `GOPROXY`). Names and versions of packages that exist there also go to `api.osv.dev`, the known malware list; set `"malwareCheck": false` to leave it out. No code, file contents, prompts, paths or telemetry leave your machine. The GitHub Action also talks to the GitHub API to post its comment.
 
 ## Programmatic use
 

@@ -11,13 +11,15 @@ export class NetworkError extends Error {
 
 // One outbound request. Returns { status, body, json() } or throws NetworkError.
 // 404/410 are returned (not thrown) so callers can treat them as "not found".
-export async function request(url, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, headers = {} } = {}) {
+export async function request(url, { fetchImpl = globalThis.fetch, timeoutMs = TIMEOUT_MS, headers = {}, method, body: payload } = {}) {
   let res;
   try {
     res = await fetchImpl(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...headers },
       signal: AbortSignal.timeout(timeoutMs),
       redirect: 'follow',
+      ...(method ? { method } : {}),
+      ...(payload ? { body: payload } : {}),
     });
   } catch (err) {
     const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
@@ -35,6 +37,7 @@ export async function request(url, { fetchImpl = globalThis.fetch, timeoutMs = T
   return {
     status,
     ok: status >= 200 && status < 300,
+    header: (name) => (res.headers && typeof res.headers.get === 'function' ? res.headers.get(name) : null),
     notFound: status === 404 || status === 410,
     body,
     json() {

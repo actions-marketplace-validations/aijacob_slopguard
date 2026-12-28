@@ -35,8 +35,15 @@ export async function lookup(name, opts = {}) {
   }
 
   let firstPublished = null;
+  let latestPublished = null;
   if (downloads === null || downloads < AGE_LOOKUP_MAX_WEEKLY) {
-    firstPublished = await firstPublishDate(name, opts).catch(() => null);
+    const time = await publishTimes(name, opts).catch(() => null);
+    firstPublished = (time && time.created) || null;
+    latestPublished = (time && time[latest.version]) || null;
+  } else {
+    // For popular packages, the ones worth hijacking, the age of the newest
+    // tarball says when it was published without the multi-megabyte document.
+    latestPublished = await tarballDate(latest, opts).catch(() => null);
   }
 
   const scripts = {};
@@ -57,6 +64,7 @@ export async function lookup(name, opts = {}) {
     latestVersion: latest.version,
     weeklyDownloads: downloads,
     firstPublished,
+    latestPublished,
     deprecated: typeof latest.deprecated === 'string' && latest.deprecated ? latest.deprecated : null,
     installScripts: Object.keys(scripts).length ? scripts : null,
     securityHolding,
@@ -73,10 +81,19 @@ export async function weeklyDownloads(name, opts = {}) {
   return typeof body.downloads === 'number' ? body.downloads : null;
 }
 
-export async function firstPublishDate(name, opts = {}) {
+// { created, "1.0.0": iso, ... } from the full package document, or null.
+export async function publishTimes(name, opts = {}) {
   const url = `${REGISTRY}/${npmRegistryPath(name)}`;
   const res = await request(url, opts);
   if (!res.ok) return null;
-  const body = res.json();
-  return (body.time && body.time.created) || null;
+  const { time } = res.json();
+  return time && typeof time === 'object' ? time : null;
+}
+
+async function tarballDate(latest, opts) {
+  const url = latest.dist && latest.dist.tarball;
+  if (typeof url !== 'string' || !url.startsWith(`${REGISTRY}/`)) return null;
+  const res = await request(url, { ...opts, method: 'HEAD' });
+  const at = res.ok ? Date.parse(res.header('last-modified') || '') : NaN;
+  return Number.isFinite(at) ? new Date(at).toISOString() : null;
 }

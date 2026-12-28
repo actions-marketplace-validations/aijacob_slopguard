@@ -15,13 +15,20 @@ export function tempDir(prefix = 'slopguard-test-') {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 
+export const OSV = 'https://api.osv.dev/v1/querybatch';
+
 // routes: { url: { status, body } | 'timeout' | 'reset' | (url) => response }
 // Unknown URLs answer 404 so a missing route is loud in assertions.
 export function mockFetch(routes, calls = []) {
   return async (url, init = {}) => {
-    calls.push({ url, headers: init.headers || {} });
+    // The known malware list answers "nothing known" unless a test says otherwise.
+    if (url === OSV && routes[OSV] === undefined) {
+      const { queries } = JSON.parse(init.body);
+      return { status: 200, text: async () => JSON.stringify({ results: queries.map(() => ({})) }) };
+    }
+    calls.push({ url, headers: init.headers || {}, ...(init.method ? { method: init.method } : {}), ...(init.body ? { body: init.body } : {}) });
     let route = routes[url];
-    if (typeof route === 'function') route = route(url);
+    if (typeof route === 'function') route = route(url, init);
     if (route === undefined) route = { status: 404, body: '{"error":"Not found"}' };
     if (route === 'timeout') {
       const err = new Error('The operation was aborted due to timeout');
@@ -36,6 +43,7 @@ export function mockFetch(routes, calls = []) {
     const body = route.body ?? '';
     return {
       status: route.status ?? 200,
+      headers: new Headers(route.headers || {}),
       async text() {
         return typeof body === 'string' ? body : JSON.stringify(body);
       },

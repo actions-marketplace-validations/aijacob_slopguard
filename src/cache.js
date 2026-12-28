@@ -33,10 +33,10 @@ export function createCache({ root = cacheRoot(), now = () => Date.now(), disabl
         return null;
       }
     },
-    set(ecosystem, name, data) {
+    set(ecosystem, name, data, ttlMs) {
       if (disabled) return;
       const file = keyPath(root, ecosystem, name);
-      const ttl = data && data.exists === false ? NOT_FOUND_TTL_MS : FOUND_TTL_MS;
+      const ttl = ttlMs ?? (data && data.exists === false ? NOT_FOUND_TTL_MS : FOUND_TTL_MS);
       try {
         mkdirSync(join(root, 'v1', ecosystem), { recursive: true });
         // Write then rename so a concurrent hook never reads half a file.

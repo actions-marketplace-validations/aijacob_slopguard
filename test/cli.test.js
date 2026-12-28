@@ -17,6 +17,8 @@ function seed() {
   ok('npm', 'lodash');
   ok('npm', 'express');
   ok('npm', 'esbuild', { installScripts: { postinstall: 'node install.js' }, latestVersion: '0.28.2' });
+  c.set('malware', 'npm:esbuild@0.28.2', { id: null });
+  c.set('malware', 'npm:lodash@6.6.6', { id: 'MAL-2025-1' });
   ok('pypi', 'requests');
   ok('pypi', 'httpx');
   ok('pypi', 'rich');
@@ -79,9 +81,9 @@ test('--help and --version', () => {
   assert.equal(run(['--version']).out.trim(), pkg.version);
 });
 
-test('parseCheckArg accepts aliases and strips versions', () => {
-  assert.deepEqual(parseCheckArg('pip:Requests==2.0'), { ecosystem: 'pypi', name: 'Requests', via: 'cli' });
-  assert.deepEqual(parseCheckArg('cargo:serde@1'), { ecosystem: 'crates', name: 'serde', via: 'cli' });
+test('parseCheckArg accepts aliases and separates the version', () => {
+  assert.deepEqual(parseCheckArg('pip:Requests==2.0'), { ecosystem: 'pypi', name: 'Requests', spec: 'Requests==2.0', via: 'cli' });
+  assert.deepEqual(parseCheckArg('cargo:serde@1'), { ecosystem: 'crates', name: 'serde', spec: 'serde@1', via: 'cli' });
   assert.equal(parseCheckArg('npm:@types/node@20').name, '@types/node');
 });
 
@@ -153,4 +155,22 @@ test('main() is usable in-process', async () => {
   const code = await main(['--version'], { out: (s) => lines.push(s), err: () => {} });
   assert.equal(code, 0);
   assert.equal(lines.length, 1);
+});
+
+test('check: a version that is known malware is denied, and the version in the argument is the one looked at', () => {
+  assert.equal(parseCheckArg('npm:lodash@6.6.6').spec, 'lodash@6.6.6');
+  const r = run(['check', 'npm:lodash@6.6.6']);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.out, /lodash@6\.6\.6 on npm is known malware \(MAL-2025-1\)/);
+});
+
+test('scan: packages of the same workspace are not looked up; without workspaces they are', () => {
+  const dir = tempDir();
+  mkdirSync(join(dir, 'packages', 'ui'), { recursive: true });
+  const top = { name: 'demo', workspaces: ['packages/*'], dependencies: { 'ghost-pkg-zz9': '*', lodash: '^4' } };
+  writeFileSync(join(dir, 'packages', 'ui', 'package.json'), JSON.stringify({ name: 'ghost-pkg-zz9' }));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify(top));
+  assert.equal(run(['scan', dir]).code, 0);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ ...top, workspaces: undefined }));
+  assert.equal(run(['scan', dir]).code, 1);
 });

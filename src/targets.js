@@ -82,7 +82,7 @@ export function targetsFromCommand(command, cwd = process.cwd()) {
       skipped.push({ raw: p.spec, reason: 'installed locally', manager: p.manager });
       continue;
     }
-    targets.push({ ecosystem: p.ecosystem, name: p.name, via: p.manager });
+    targets.push({ ecosystem: p.ecosystem, name: p.name, spec: p.spec, via: p.manager });
   }
   for (const rf of parsed.requirementFiles) {
     targets.push(...requirementTargets(resolve(cwd, rf.cwd || '.', rf.path)));

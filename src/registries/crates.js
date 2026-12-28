@@ -16,12 +16,14 @@ export async function lookup(name, opts = {}) {
   const versions = Array.isArray(body.versions) ? body.versions : [];
   const allYanked = versions.length > 0 && versions.every((v) => v.yanked);
   const recent = typeof crate.recent_downloads === 'number' ? crate.recent_downloads : null;
+  const latestVersion = crate.max_stable_version || crate.max_version || null;
   return {
     ecosystem: 'crates',
     name: crate.name || norm,
     exists: true,
-    latestVersion: crate.max_stable_version || crate.max_version || null,
+    latestVersion,
     firstPublished: crate.created_at || null,
+    latestPublished: versions.find((v) => v.num === latestVersion)?.created_at || null,
     // recent_downloads covers the last 90 days; scaled to a weekly figure.
     weeklyDownloads: recent === null ? null : Math.round(recent / (90 / 7)),
     yanked: crate.yanked === true || allYanked ? 'every version is yanked' : null,

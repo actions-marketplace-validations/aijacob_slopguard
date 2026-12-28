@@ -10,6 +10,8 @@ export const DEFAULTS = Object.freeze({
   blocklist: [],
   minAgeDays: 30,
   minWeeklyDownloads: 100,
+  minReleaseAgeDays: 1,
+  malwareCheck: true,
   failClosed: false,
   disabledEcosystems: [],
   goPrivate: [],
@@ -64,7 +66,7 @@ export function validateConfig(raw, warnings = [], file = CONFIG_FILE) {
     }
     config[key] = raw[key].map((s) => s.trim());
   }
-  for (const key of ['minAgeDays', 'minWeeklyDownloads']) {
+  for (const key of ['minAgeDays', 'minWeeklyDownloads', 'minReleaseAgeDays']) {
     if (raw[key] === undefined) continue;
     if (typeof raw[key] !== 'number' || !Number.isFinite(raw[key]) || raw[key] < 0) {
       bad(key, 'must be a number >= 0');
@@ -72,9 +74,10 @@ export function validateConfig(raw, warnings = [], file = CONFIG_FILE) {
     }
     config[key] = raw[key];
   }
-  if (raw.failClosed !== undefined) {
-    if (typeof raw.failClosed !== 'boolean') bad('failClosed', 'must be true or false');
-    else config.failClosed = raw.failClosed;
+  for (const key of ['failClosed', 'malwareCheck']) {
+    if (raw[key] === undefined) continue;
+    if (typeof raw[key] !== 'boolean') bad(key, 'must be true or false');
+    else config[key] = raw[key];
   }
   if (raw.disabledEcosystems !== undefined) {
     const list = Array.isArray(raw.disabledEcosystems) ? raw.disabledEcosystems.map(resolveEcosystem) : null;

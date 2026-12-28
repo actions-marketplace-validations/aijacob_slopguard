@@ -28,7 +28,7 @@ Ecosystems: npm, pypi, crates, rubygems, go
 
 Exit codes: 0 clean, 1 deny-level finding, 3 ask-level findings only, 2 usage error.
 Config: .slopguard.json (allowlist, blocklist, minAgeDays, minWeeklyDownloads,
-failClosed, disabledEcosystems, goPrivate). Docs: https://github.com/aijacob/slopguard`;
+minReleaseAgeDays, malwareCheck, failClosed, disabledEcosystems, goPrivate). Docs: https://github.com/aijacob/slopguard`;
 
 class UsageError extends Error {}
 
@@ -67,7 +67,7 @@ export function parseCheckArg(arg) {
   if (!eco) throw new UsageError(`unknown ecosystem "${arg.slice(0, i)}" (use npm, pypi, crates, rubygems or go)`);
   const parsed = SPEC_PARSERS[eco](arg.slice(i + 1));
   if (parsed.skip) throw new UsageError(`"${arg}": ${parsed.skip}`);
-  return { ecosystem: eco, name: parsed.name, via: 'cli' };
+  return { ecosystem: eco, name: parsed.name, spec: arg.slice(i + 1), via: 'cli' };
 }
 
 function walk(dir, out = []) {
@@ -96,6 +96,28 @@ export function findManifests(root, { lockfiles = true } = {}) {
   if (!lockfiles) files = files.filter((f) => !isLockfile(f));
   return files.sort();
 }
+
+// Names of the packages an npm, yarn or pnpm workspace keeps in the same
+// repository. The package manager links those from disk, so they need not be
+// on the registry. Only a repository that declares workspaces gets this.
+export function workspacePackages(root) {
+  const read = (file) => {
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const top = read(join(root, 'package.json'));
+  if (!(top && top.workspaces) && !existsSync(join(root, 'pnpm-workspace.yaml'))) return new Set();
+  const files = findManifests(root, { lockfiles: false }).filter((f) => /[\\/]package\.json$/.test(f));
+  return new Set(files.map((f) => read(f)).map((j) => j && j.name).filter((n) => typeof n === 'string'));
+}
+
+const notLocal = (targets, root) => {
+  const local = workspacePackages(root);
+  return local.size ? targets.filter((t) => t.ecosystem !== 'npm' || !local.has(t.name)) : targets;
+};
 
 function targetsFromFile(file, root) {
   const text = readFileSync(file, 'utf8');
@@ -126,7 +148,7 @@ export async function scanCommand(path, flags, io) {
   if (!existsSync(root)) throw new UsageError(`path not found: ${root}`);
   const files = statSync(root).isFile() ? [root] : findManifests(root, { lockfiles: !flags['no-lockfiles'] });
   const base = statSync(root).isFile() ? resolve(root, '..') : root;
-  const targets = files.flatMap((f) => targetsFromFile(f, base));
+  const targets = notLocal(files.flatMap((f) => targetsFromFile(f, base)), base);
   const outcome = await runChecks(targets, base);
   return emit(outcome, flags, io, flags.json ? null : `slopguard: scanning ${files.length} manifest${files.length === 1 ? '' : 's'} in ${root}`);
 }
@@ -141,7 +163,7 @@ export async function collectDiffTargets(root, base) {
     if (before === after) continue;
     for (const d of diffManifest(file, before, after).added) targets.push({ ...d, file: rel, via: `diff ${base}` });
   }
-  return targets;
+  return notLocal(targets, root);
 }
 
 export async function diffCommand(path, flags, io) {

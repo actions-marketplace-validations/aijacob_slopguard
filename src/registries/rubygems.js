@@ -32,6 +32,7 @@ export async function lookup(name, opts = {}) {
     exists: true,
     latestVersion: gem.version || null,
     firstPublished,
+    latestPublished: gem.version_created_at || null,
     weeklyDownloads: null,
     yanked: gem.yanked ? `latest version ${gem.version} is yanked` : null,
   };
