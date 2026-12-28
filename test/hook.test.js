@@ -40,6 +40,8 @@ function seededCache() {
   cache.set('pypi', 'requests', { ecosystem: 'pypi', name: 'requests', exists: true, firstPublished: old });
   cache.set('pypi', 'fastapi-turbo-middleware-zz9', { ecosystem: 'pypi', name: 'fastapi-turbo-middleware-zz9', exists: false });
   cache.set('npm', 'react-codeshift-zz9', { ecosystem: 'npm', name: 'react-codeshift-zz9', exists: false });
+  // The known malware list has answered for these, so no test needs the network.
+  for (const known of ['npm:lodash@4.17.21', 'npm:esbuild@0.28.2']) cache.set('malware', known, { id: null });
   return root;
 }
 

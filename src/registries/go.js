@@ -36,11 +36,13 @@ function globSegment(pattern, value) {
 }
 
 // "golang.org/x/tools/cmd/goimports" is a package inside the module
-// "golang.org/x/tools". Every prefix with at least two elements is a candidate.
+// "golang.org/x/tools". Every prefix is a candidate. A bare host is one too
+// (go.opencensus.io, go4.org), except the code hosts, where it never is.
+const CODE_HOST = /^(?:github\.com|gitlab\.com|bitbucket\.org|golang\.org|google\.golang\.org|gopkg\.in|k8s\.io|sigs\.k8s\.io)$/;
 export function moduleCandidates(path) {
   const parts = normalizeGo(path).split('/');
   const out = [];
-  for (let i = parts.length; i >= 2; i--) out.push(parts.slice(0, i).join('/'));
+  for (let i = parts.length; i >= (CODE_HOST.test(parts[0]) || !parts[0].includes('.') ? 2 : 1); i--) out.push(parts.slice(0, i).join('/'));
   return out;
 }
 
@@ -82,6 +84,7 @@ export async function lookup(path, opts = {}) {
     exists: true,
     latestVersion: latest || null,
     firstPublished: firstPublished || null,
+    latestPublished: (hit.info && hit.info.Time) || null,
     weeklyDownloads: null,
     deprecated,
   };

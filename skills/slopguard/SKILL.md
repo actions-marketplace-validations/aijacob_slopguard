@@ -48,8 +48,10 @@ When this plugin is enabled, a PreToolUse hook also checks install commands
 (npm, pnpm, yarn, bun, npx, pip, uv, uvx, pipx, poetry, pdm, cargo, go, gem,
 bundle) and edits to dependency manifests automatically:
 
-- the package does not exist: the tool call is **denied**;
-- likely typosquat, published under 30 days ago, under 100 weekly npm
+- the package does not exist, or that version is known malware: the tool call
+  is **denied**;
+- likely typosquat, published under 30 days ago, newest version under a day
+  old, under 100 weekly npm
   downloads, npm install scripts, deprecated or yanked: the user is **asked**;
 - otherwise nothing happens.
 
@@ -64,4 +66,5 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/slopguard.js" diff --base main     # only depend
 node "${CLAUDE_PLUGIN_ROOT}/bin/slopguard.js" check npm:x --json   # machine-readable result
 ```
 
-Only package names are sent, and only to the official registries.
+Only package names and versions are sent, to the official registries and to
+OSV (the known malware list).

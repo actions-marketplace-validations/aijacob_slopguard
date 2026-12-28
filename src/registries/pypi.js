@@ -13,14 +13,16 @@ export async function lookup(name, opts = {}) {
   if (!body || !body.info) throw malformed(url, 'project document');
 
   let earliest = null;
+  let latestPublished = null;
   let files = 0;
   let yankedFiles = 0;
-  for (const list of Object.values(body.releases || {})) {
+  for (const [version, list] of Object.entries(body.releases || {})) {
     for (const f of list || []) {
       files++;
       if (f.yanked) yankedFiles++;
       const t = f.upload_time_iso_8601 || (f.upload_time ? `${f.upload_time}Z` : null);
       if (t && (!earliest || t < earliest)) earliest = t;
+      if (t && version === body.info.version && (!latestPublished || t > latestPublished)) latestPublished = t;
     }
   }
 
@@ -34,6 +36,7 @@ export async function lookup(name, opts = {}) {
     exists: true,
     latestVersion: body.info.version || null,
     firstPublished: earliest,
+    latestPublished,
     weeklyDownloads: null,
     yanked,
     noFiles: files === 0,

@@ -7,7 +7,7 @@ Thanks for helping. A few ground rules keep slopguard small and trustworthy.
 - **Zero runtime dependencies.** Node.js 20+ standard library and global `fetch` only. Dev tooling is fine if it is not shipped.
 - **Never block on our own bugs.** The hook must never crash a session. Internal errors become a one-line warning and no decision.
 - **Never auto-approve.** A clean result is silence, so the user's normal permission rules apply.
-- **Only package names leave the machine**, and only to official registries.
+- **Only package names and versions leave the machine**, and only to official registries and OSV (the known malware list, which `malwareCheck: false` turns off).
 - **Cross-platform.** Windows, macOS and Linux. Hooks run as `node <path>`; no shell scripts.
 - **Verified sources only.** New registry endpoints go in [docs/REFERENCES.md](docs/REFERENCES.md) with a link to the docs or a recorded real response. New top-package sources go in [data/SOURCES.md](data/SOURCES.md).
 
